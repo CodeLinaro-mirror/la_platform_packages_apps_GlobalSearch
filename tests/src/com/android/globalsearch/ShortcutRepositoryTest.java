@@ -20,6 +20,7 @@ import android.app.SearchManager;
 import android.content.ComponentName;
 import android.test.AndroidTestCase;
 import android.test.MoreAsserts;
+import android.test.suitebuilder.annotation.MediumTest;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -35,6 +36,7 @@ import com.google.android.collect.Lists;
  * Attempts to test logic independent of the (sql) details of the implementation, so these should
  * be useful even in the face of a schema change.
  */
+@MediumTest
 public class ShortcutRepositoryTest extends AndroidTestCase {
 
     static final long NOW = 1239841162000L; // millis since epoch. some time in 2009
@@ -57,25 +59,29 @@ public class ShortcutRepositoryTest extends AndroidTestCase {
     static final ComponentName MARKET_COMPONENT =
         new ComponentName("com.android.vending","com.android.vending.Market");
 
-
+    protected Config mConfig;
     protected ShortcutRepositoryImplLog mRepo;
     protected SuggestionData mApp1;
     protected SuggestionData mApp2;
+    protected SuggestionData mApp3;
     protected SuggestionData mContact1;
     protected SuggestionData mContact2;
 
     protected ShortcutRepositoryImplLog createShortcutRepository() {
-        return new ShortcutRepositoryImplLog(getContext(), "test-shortcuts-log.db");
+        return new ShortcutRepositoryImplLog(getContext(), mConfig, "test-shortcuts-log.db");
     }
     
     @Override
     protected void setUp() throws Exception {
         super.setUp();
 
+        mConfig = Config.getDefaultConfig();
+
         mRepo = createShortcutRepository();
 
         mApp1 = makeApp("app1");
         mApp2 = makeApp("app2");
+        mApp3 = makeApp("app3");
 
         mContact1 = new SuggestionData.Builder(CONTACTS_COMPONENT)
                 .title("Joe Blow")
@@ -259,8 +265,65 @@ public class ShortcutRepositoryTest extends AndroidTestCase {
                 mApp2, mApp1);
         assertContentsInOrder(
                 "query 'a': expecting app2 to beat app1 since it has more hits",
-                mRepo.getShortcutsForQuery("app", NOW),
+                mRepo.getShortcutsForQuery("a", NOW),
                 mApp2, mApp1);
+    }
+
+    public void testMostRecentClickWins() {
+        // App 1 has 3 clicks
+        mRepo.reportStats(new SessionStats("app", mApp1), NOW - 5);
+        mRepo.reportStats(new SessionStats("app", mApp1), NOW - 5);
+        mRepo.reportStats(new SessionStats("app", mApp1), NOW - 5);
+        // App 2 has 2 clicks
+        mRepo.reportStats(new SessionStats("app", mApp2), NOW - 2);
+        mRepo.reportStats(new SessionStats("app", mApp2), NOW - 2);
+        // App 3 only has 1, but it's most recent
+        mRepo.reportStats(new SessionStats("app", mApp3), NOW - 1);
+
+        assertContentsInOrder("expected app3 to beat app1 and app2 because it's clicked last",
+                mRepo.getShortcutsForQuery("app", NOW),
+                mApp3, mApp1, mApp2);
+
+        mRepo.reportStats(new SessionStats("app", mApp2), NOW);
+
+        assertContentsInOrder(
+                "query 'app': expecting app2 to beat app1 since it's clicked last",
+                mRepo.getShortcutsForQuery("app", NOW),
+                mApp2, mApp1, mApp3);
+        assertContentsInOrder(
+                "query 'a': expecting app2 to beat app1 since it's clicked last",
+                mRepo.getShortcutsForQuery("a", NOW),
+                mApp2, mApp1, mApp3);
+        assertContentsInOrder(
+                "query '': expecting app2 to beat app1 since it's clicked last",
+                mRepo.getShortcutsForQuery("", NOW),
+                mApp2, mApp1, mApp3);
+    }
+
+    public void testMostRecentClickWinsOnEmptyQuery() {
+        mRepo.reportStats(new SessionStats("app", mApp1), NOW - 3);
+        mRepo.reportStats(new SessionStats("app", mApp1), NOW - 2);
+        mRepo.reportStats(new SessionStats("app", mApp2), NOW - 1);
+
+        assertContentsInOrder("expected app2 to beat app1 since it's clicked last",
+                mRepo.getShortcutsForQuery("", NOW),
+                mApp2, mApp1);
+    }
+
+    public void testMostRecentClickWinsEvenWithMoreThanLimitShortcuts() {
+        // Create MaxShortcutsReturned shortcuts
+        for (int i = 0; i < mConfig.getMaxShortcutsReturned(); i++) {
+            SuggestionData app = makeApp("TestApp" + i);
+            // Each of these shortcuts has two clicks
+            mRepo.reportStats(new SessionStats("app", app), NOW - 2);
+            mRepo.reportStats(new SessionStats("app", app), NOW - 1);
+        }
+
+        // mApp1 has only one click, but is more recent
+        mRepo.reportStats(new SessionStats("app", mApp1), NOW);
+        assertEquals(
+            "expecting app1 to beat all others since it's clicked last",
+            mApp1, mRepo.getShortcutsForQuery("app", NOW).get(0));
     }
 
     /**
@@ -300,7 +363,7 @@ public class ShortcutRepositoryTest extends AndroidTestCase {
     public void testRecencyOverridesClicks() {
 
         // 5 clicks, most recent half way through age limit
-        long halfWindow = ShortcutRepository.MAX_STAT_AGE_MILLIS / 2;
+        long halfWindow = mConfig.getMaxStatAgeMillis() / 2;
         mRepo.reportStats(new SessionStats("app", mApp1), NOW - halfWindow);
         mRepo.reportStats(new SessionStats("app", mApp1), NOW - halfWindow);
         mRepo.reportStats(new SessionStats("app", mApp1), NOW - halfWindow);
@@ -320,7 +383,7 @@ public class ShortcutRepositoryTest extends AndroidTestCase {
     public void testEntryOlderThanAgeLimitFiltered() {
         mRepo.reportStats(new SessionStats("app", mApp1), NOW);
 
-        long pastWindow = ShortcutRepository.MAX_STAT_AGE_MILLIS + 1000;
+        long pastWindow = mConfig.getMaxStatAgeMillis() + 1000;
         mRepo.reportStats(new SessionStats("app", mApp2), NOW - pastWindow);
 
         assertContentsInOrder("expecting app2 not clicked on recently enough to be filtered",
@@ -578,7 +641,7 @@ public class ShortcutRepositoryTest extends AndroidTestCase {
 
     public void testOldSourceStatsDontCount() {
         // apps were popular back in the day
-        final long toOld = ShortcutRepository.MAX_SOURCE_EVENT_AGE_MILLIS + 1;
+        final long toOld = mConfig.getMaxSourceEventAgeMillis() + 1;
         sourceImpression(APP_COMPONENT, true, NOW - toOld);
         sourceImpression(APP_COMPONENT, true, NOW - toOld);
         sourceImpression(APP_COMPONENT, true, NOW - toOld);
