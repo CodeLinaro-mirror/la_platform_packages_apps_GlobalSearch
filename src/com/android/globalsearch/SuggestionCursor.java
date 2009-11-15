@@ -23,6 +23,7 @@ import android.database.CursorIndexOutOfBoundsException;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.util.Log;
+import android.view.KeyEvent;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -119,15 +120,26 @@ public class SuggestionCursor extends AbstractCursor implements SuggestionBacker
         /**
          * Called when an item is clicked.
          *
-         * @param click The suggestion that was clicked.
+         * @param pos The index of the suggestion that was clicked.
          * @param displayedSuggestions The suggestions that have been displayed to the user.
+         * @param actionKey action key used to click the suggestion, or KeyEvent.KEYCODE_UNKNOWN.
+         * @param actionMsg action message for the action key used, or {@code null}.
          */
-        void onItemClicked(SuggestionData clicked, List<SuggestionData> displayedSuggestions);
+        void onItemClicked(int pos, List<SuggestionData> displayedSuggestions,
+                int actionKey, String actionMsg);
 
         /**
          * Called the first time "more" becomes visible
          */
         void onMoreVisible();
+
+        /**
+         * Called when the user starts a search without using a suggestion.
+         *
+         * @param query Search query.
+         * @param displayedSuggestions The suggestions that have been displayed to the user.
+         */
+        void onSearch(String query, List<SuggestionData> displayedSuggestions);
     }
 
     /**
@@ -203,6 +215,8 @@ public class SuggestionCursor extends AbstractCursor implements SuggestionBacker
                 return respondClick(extras);
             case DialogCursorProtocol.THRESH_HIT:
                 return respondThreshHit(extras);
+            case DialogCursorProtocol.SEARCH:
+                return respondSearch(extras);
             default:
                 Log.e(TAG, "unexpected DialogCursorProtocol.METHOD " + method);
                 return Bundle.EMPTY;
@@ -255,6 +269,9 @@ public class SuggestionCursor extends AbstractCursor implements SuggestionBacker
     private Bundle respondClick(Bundle request) {
         final int pos = request.getInt(DialogCursorProtocol.CLICK_SEND_POSITION, -1);
         int maxDisplayed = request.getInt(DialogCursorProtocol.CLICK_SEND_MAX_DISPLAY_POS, -1);
+        int actionKey =
+                request.getInt(DialogCursorProtocol.CLICK_SEND_ACTION_KEY, KeyEvent.KEYCODE_UNKNOWN);
+        String actionMsg = request.getString(DialogCursorProtocol.CLICK_SEND_ACTION_MSG);
         if (DBG) Log.d(TAG, "respondClick(), pos=" + pos + ", maxDisplayed=" + maxDisplayed);
 
         if (pos == -1) {
@@ -262,13 +279,11 @@ public class SuggestionCursor extends AbstractCursor implements SuggestionBacker
             return Bundle.EMPTY;
         }
 
-        // avoid exceptions from List.subList()
-        final int numSuggestions = mData.size();
-        if (maxDisplayed < -1) maxDisplayed = -1;
-        if (maxDisplayed >= numSuggestions) maxDisplayed = numSuggestions - 1;
-        List<SuggestionData> displayedSuggestions = mData.subList(0, maxDisplayed + 1);
+        List<SuggestionData> displayedSuggestions = getDisplayedSuggestions(maxDisplayed);
 
-        if (mListener != null) mListener.onItemClicked(mData.get(pos), displayedSuggestions);
+        if (mListener != null && pos >= 0 && pos <= maxDisplayed) {
+            mListener.onItemClicked(pos, displayedSuggestions, actionKey, actionMsg);
+        }
 
         // if they click on the "more results item"
         if (pos == getMoreResultsPosition()) {
@@ -289,6 +304,14 @@ public class SuggestionCursor extends AbstractCursor implements SuggestionBacker
         return Bundle.EMPTY;
     }
 
+    private List<SuggestionData> getDisplayedSuggestions(int maxDisplayed) {
+        // avoid exceptions from List.subList()
+        final int numSuggestions = mData.size();
+        if (maxDisplayed < -1) maxDisplayed = -1;
+        if (maxDisplayed >= numSuggestions) maxDisplayed = numSuggestions - 1;
+        return mData.subList(0, maxDisplayed + 1);
+    }
+
     /**
      * Handle receiving and sending back information associated with
      * {@link DialogCursorProtocol#THRESH_HIT}.
@@ -301,6 +324,26 @@ public class SuggestionCursor extends AbstractCursor implements SuggestionBacker
     private Bundle respondThreshHit(Bundle request) {
         mOnMoreCalled = true;
         if (mListener != null) mListener.onMoreVisible();
+        return Bundle.EMPTY;
+    }
+
+    /**
+     * Handles {@link DialogCursorProtocol#SEARCH}. This is used to notify GlobalSearch
+     * that a search was started without using a suggestion.
+     */
+    private Bundle respondSearch(Bundle request) {
+        String query = request.getString(DialogCursorProtocol.SEARCH_SEND_QUERY);
+        if (query == null) {
+            Log.w(TAG, "Got " + DialogCursorProtocol.SEARCH + " without "
+                    + DialogCursorProtocol.SEARCH_SEND_QUERY);
+            return Bundle.EMPTY;
+        }
+        int maxDisplayed = request.getInt(DialogCursorProtocol.SEARCH_SEND_MAX_DISPLAY_POS, -1);
+        if (DBG) Log.d(TAG, "respondSearch(), query=" + query + ", maxDisplayed=" + maxDisplayed);
+        if (mListener != null) {
+            List<SuggestionData> displayedSuggestions = getDisplayedSuggestions(maxDisplayed);
+            mListener.onSearch(query, displayedSuggestions);
+        }
         return Bundle.EMPTY;
     }
 

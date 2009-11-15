@@ -44,13 +44,13 @@
          used when some results from the source were shown in the top-level list. -->
     <plurals name="total_result_count">
         <!-- Case of one result. -->
-        <item quantity="one">%d result</item>
+        <item quantity="one"><xliff:g id="number" example="1">%d</xliff:g> result</item>
         
         <!-- Case of "few" (small number of) results. -->
-        <item quantity="few">%d results</item>
+        <item quantity="few"><xliff:g id="number" example="2">%d</xliff:g> results</item>
         
         <!-- Case of a plural number of results. -->
-        <item quantity="other">%d results</item>
+        <item quantity="other"><xliff:g id="number" example="5">%d</xliff:g> results</item>
     </plurals>
 
     <!-- A count of the number of additional results provided by a particular app to global search,
@@ -61,28 +61,22 @@
          when no results from the source were shown in the top-level list. -->
     <plurals name="additional_result_count">
         <!-- Case of one result. -->
-        <item quantity="one">%d additional result</item>
+        <item quantity="one"><xliff:g id="number" example="1">%d</xliff:g> additional result</item>
 
         <!-- Case of "few" (small number of) results. -->
-        <item quantity="few">%d additional results</item>
+        <item quantity="few"><xliff:g id="number" example="2">%d</xliff:g> additional results</item>
 
         <!-- Case of a plural number of results. -->
-        <item quantity="other">%d additional results</item>
+        <item quantity="other"><xliff:g id="number" example="5">%d</xliff:g> additional results</item>
     </plurals>
 
-    <!-- The separator used for distinguishing app names from their counts
-         in the "More results..." list item of global
-         search. For example, if it's a colon (:) followed by a space, then
-         the final string might look like: "Apps: 1".
-         Double quotes are needed around the string if it contains leading
-         or trailing whitespace. -->
-    <string name="result_count_count_separator">": "</string>
+    <!-- Used for showing app names and their counts in the "More results..." list item of global
+         search. -->
+    <string name="result_count_count_separator"><xliff:g id="application" example="Contacts">%1$s</xliff:g>: <xliff:g id="number" example="5">%2$s</xliff:g></string>
 
-    <!-- The separator character used for distinguishing different apps
-         and their result counts in the "More results..." list item of global
-         search. For example, if it's a comma (,) followed by a space, then the
-         final string might look like: "Apps: 1, Google: 4, Contacts: 8". -->
-    <string name="result_count_app_separator">", "</string>
+    <!-- Used for showing multiple app result counts in the "More results..." list item of global
+         search. -->
+    <string name="result_count_app_separator"><xliff:g id="app1" example="Apps: 1">%1$s</xliff:g>, <xliff:g id="app2" example="Contacts: 8">%2$s</xliff:g></string>
 
     <!-- Search settings stuff -->
     
@@ -94,13 +88,13 @@
     
     <!-- Title and summary for 'search engine' setting -->
     <string name="web_search_source">Web search engine</string>
-    <string name="web_search_source_summary">%1$s</string>
+    <string name="web_search_source_summary"><xliff:g id="source" example="Google">%1$s</xliff:g></string>
     
     <!-- Title and summaries for 'search engine settings' link (if available for the chosen
          web search source) -->
     <string name="search_engine_settings">Search engine settings</string>
-    <string name="search_engine_settings_summary_enabled">Settings for %1$s</string>
-    <string name="search_engine_settings_summary_disabled">No settings for %1$s</string>
+    <string name="search_engine_settings_summary_enabled">Settings for <xliff:g id="provider" example="Google">%1$s</xliff:g></string>
+    <string name="search_engine_settings_summary_disabled">No settings for <xliff:g id="provider" example="Google">%1$s</xliff:g></string>
     
     <!-- Title for 'system search' category of search settings -->
     <string name="system_search_category_title">Quick Search Box</string>
